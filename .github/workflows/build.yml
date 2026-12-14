@@ -1,0 +1,35 @@
+name: Build VoiceNav APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Build release APK
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
+      - name: Copy APK
+        run: cp app/build/outputs/apk/release/app-release.apk VoiceNav.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VoiceNav-apk
+          path: VoiceNav.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: VoiceNav v1.0.${{ github.run_number }}
+          files: VoiceNav.apk
+          generate_release_notes: true
