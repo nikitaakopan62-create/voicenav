@@ -8,7 +8,6 @@ import android.speech.*
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.*
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -130,8 +129,4 @@ class MainActivity : ComponentActivity() {
         catch (_: ActivityNotFoundException) { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=com.google.android.tts")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 }
-@Composable
-private fun VoiceNavTheme(theme: AppTheme, content: @Composable () -> Unit) {
-    val dark = when (theme) { AppTheme.LIGHT -> false; AppTheme.DARK -> true; AppTheme.AUTO -> isSystemInDarkTheme() }
-    MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme(), content = content)
-}
+
