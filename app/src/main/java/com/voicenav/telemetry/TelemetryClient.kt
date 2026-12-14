@@ -11,7 +11,49 @@ import kotlinx.coroutines.flow.*
 import okhttp3.*
 import org.json.*
 data class LatLon(val lat: Double, val lon: Double)
-data class TelemetryData(val lat: Double, val lon: Double, val heading: Float, val speedKmh: Float, val route: List<LatLon> = emptyList(), val receivedAt: Long = System.currentTimeMillis())
+data class DashboardData(
+    val available: Boolean = false,
+    val speedLimitKmh: Int = 0,
+    val fuelLiters: Float = 0f,
+    val fuelCapacityLiters: Float = 0f,
+    val gear: Int = 0,
+    val odometerKm: Float = 0f,
+    val cargoName: String = "",
+    val cargoMassKg: Float = 0f,
+    val jobIncome: Int = 0,
+    val jobSource: String = "",
+    val jobDestination: String = "",
+    val navDistanceMeters: Float = 0f,
+    val navEtaSeconds: Int = 0,
+    val restSeconds: Int = 0
+)
+data class TelemetryData(
+    val x: Double,
+    val z: Double,
+    val lat: Double,
+    val lon: Double,
+    val heading: Float,
+    val speedKmh: Float,
+    val route: List<LatLon> = emptyList(),
+    val receivedAt: Long = System.currentTimeMillis(),
+    val dashboard: DashboardData = DashboardData()
+) {
+    // Совместимость со старой сигнатурой (lat/lon/heading/speed/route/receivedAt).
+    constructor(
+        lat: Double,
+        lon: Double,
+        heading: Float,
+        speedKmh: Float,
+        route: List<LatLon> = emptyList(),
+        receivedAt: Long = System.currentTimeMillis()
+    ) : this(lat = lat, lon = lon, x = lat, z = lon, heading = heading, speedKmh = speedKmh, route = route, receivedAt = receivedAt)
+}
+// Проекция x/z в lat/lon оставлена для совместимости (RouteEngine с Части 5 работает с x/z); x — восток, z — юг, heading — градусы по часовой от севера.
+private const val PROJ_LAT0 = 50.0
+private const val PROJ_LON0 = 10.0
+private const val M_PER_DEG = 111320.0
+private const val PROJ_COS = 0.6427876096865394
+private fun project(x: Double, z: Double) = LatLon(PROJ_LAT0 - z / M_PER_DEG, PROJ_LON0 + x / (M_PER_DEG * PROJ_COS))
 class TelemetryClient(context: Context, private val store: SettingsStore) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _data = MutableStateFlow<TelemetryData?>(null)
@@ -51,9 +93,9 @@ class TelemetryClient(context: Context, private val store: SettingsStore) {
     private fun handle(text: String, source: String, viaUdp: Boolean) {
         val o = runCatching { JSONObject(text) }.getOrNull() ?: return
         if (o.optString("voicenav") == "discover") return
-        val lat = o.optDouble("lat", Double.NaN)
-        val lon = o.optDouble("lon", Double.NaN)
-        val hasPos = lat in -90.0..90.0 && lon in -180.0..180.0
+        val x = o.optDouble("x", Double.NaN)
+        val z = o.optDouble("z", Double.NaN)
+        val hasPos = x.isFinite() && z.isFinite()
         if (!hasPos && !o.has("voicenav")) return
         val ip = source.trim()
         if (viaUdp && settings.autoDiscover && ip.isNotEmpty() && ip != host) {
@@ -63,11 +105,33 @@ class TelemetryClient(context: Context, private val store: SettingsStore) {
         if (!hasPos) return
         val now = System.currentTimeMillis()
         val heading = ((o.optDouble("heading", 0.0).toFloat() % 360f) + 360f) % 360f
-        val data = TelemetryData(lat, lon, heading, o.optDouble("speed", 0.0).toFloat().coerceAtLeast(0f), parseRoute(o.optJSONArray("route")), now)
+        val pos = project(x, z)
+        val speed = o.optDouble("speed", 0.0).toFloat().coerceAtLeast(0f)
+        val dashboard = parseDashboard(o.optJSONObject("dashboard"))
+        val data = TelemetryData(x, z, pos.lat, pos.lon, heading, speed, parseRoute(o.optJSONArray("route")), now, dashboard)
         lastPacketAt = now
         if (viaUdp) lastUdpAt = now else lastWsAt = now
         _connected.value = true
         _data.value = data
+    }
+    private fun parseDashboard(o: JSONObject?): DashboardData {
+        if (o == null) return DashboardData()
+        return DashboardData(
+            available = true,
+            speedLimitKmh = o.optInt("speedLimit", 0),
+            fuelLiters = o.optDouble("fuel", 0.0).toFloat(),
+            fuelCapacityLiters = o.optDouble("fuelCapacity", 0.0).toFloat(),
+            gear = o.optInt("gear", 0),
+            odometerKm = o.optDouble("odometer", 0.0).toFloat(),
+            cargoName = o.optString("cargo", ""),
+            cargoMassKg = o.optDouble("cargoMass", 0.0).toFloat(),
+            jobIncome = o.optInt("income", 0),
+            jobSource = o.optString("jobSource", ""),
+            jobDestination = o.optString("jobDestination", ""),
+            navDistanceMeters = o.optDouble("navDistance", 0.0).toFloat(),
+            navEtaSeconds = o.optInt("navEta", 0),
+            restSeconds = o.optInt("rest", 0)
+        )
     }
     private fun parseRoute(a: JSONArray?): List<LatLon> {
         if (a == null) return emptyList()
@@ -75,11 +139,11 @@ class TelemetryClient(context: Context, private val store: SettingsStore) {
         for (i in 0 until a.length()) {
             val v = a.opt(i)
             val p = when (v) {
-                is JSONArray -> if (v.length() >= 2) LatLon(v.optDouble(0, Double.NaN), v.optDouble(1, Double.NaN)) else null
-                is JSONObject -> LatLon(v.optDouble("lat", Double.NaN), v.optDouble("lon", Double.NaN))
+                is JSONArray -> if (v.length() >= 2) v.optDouble(0, Double.NaN) to v.optDouble(1, Double.NaN) else null
+                is JSONObject -> v.optDouble("x", Double.NaN) to v.optDouble("z", Double.NaN)
                 else -> null
             }
-            if (p != null && p.lat.isFinite() && p.lon.isFinite() && p.lat in -90.0..90.0 && p.lon in -180.0..180.0) out.add(p)
+            if (p != null && p.first.isFinite() && p.second.isFinite()) out.add(project(p.first, p.second))
         }
         return out
     }

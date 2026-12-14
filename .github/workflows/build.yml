@@ -19,6 +19,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
+      - name: Bundle offline map asset (optional)
+        shell: bash
+        run: |
+          mkdir -p app/src/main/assets
+          for src in ets2_map.json map/ets2_map.json assets/ets2_map.json; do
+            if [ -f "$src" ]; then
+              cp "$src" app/src/main/assets/ets2_map.json
+              echo "Bundled map: $src"
+              break
+            fi
+          done
+          if [ ! -f app/src/main/assets/ets2_map.json ]; then
+            echo "No offline map asset; app will fetch /map.json from the bridge."
+          fi
       - name: Build release APK
         run: gradle :app:assembleRelease --no-daemon --stacktrace
       - name: Copy APK

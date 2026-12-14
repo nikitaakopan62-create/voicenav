@@ -5,6 +5,7 @@ import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.os.*
 import com.voicenav.MainActivity
+import com.voicenav.map.GameRoute
 import com.voicenav.settings.*
 import com.voicenav.telemetry.*
 import com.voicenav.voice.*
@@ -15,6 +16,8 @@ object NavState {
     val telemetry = MutableStateFlow<TelemetryData?>(null)
     val connected = MutableStateFlow(false)
     val guidance = MutableStateFlow<Guidance?>(null)
+    val route = MutableStateFlow<GameRoute?>(null)
+    val routeError = MutableStateFlow<String?>(null)
     val ttsState = MutableStateFlow(EngineState.INITIALIZING)
     val voiceOptions = MutableStateFlow(listOf(VoiceOption("", "Авто (женский)")))
     val running = MutableStateFlow(false)
@@ -76,16 +79,20 @@ class NavigationService : Service() {
         NavState.connected.value = false
         NavState.telemetry.value = null
         NavState.guidance.value = null
+        NavState.route.value = null
+        NavState.routeError.value = null
         super.onDestroy()
     }
     private fun processTelemetry(t: TelemetryData) {
         NavState.telemetry.value = t
-        val g = routeEngine.update(t, settings)
+        val g = routeEngine.update(t, settings, NavState.route.value)
         NavState.guidance.value = g
         if (g.announce != null) voice.speak(g.announce, SpeechPriority.NORMAL)
     }
     private fun cancelRoute() {
         routeEngine.cancelRoute()
+        NavState.route.value = null
+        NavState.routeError.value = null
         NavState.telemetry.value?.let { processTelemetry(it) }
         voice.speak(msg("Маршрут отменён", "Route canceled"), SpeechPriority.HIGH)
     }

@@ -82,6 +82,7 @@ class MainActivity : ComponentActivity() {
             val tts by NavState.ttsState.collectAsState()
             val scope = rememberCoroutineScope()
             var showSettings by remember { mutableStateOf(false) }
+            var showDashboard by remember { mutableStateOf(false) }
             var ttsDismissed by remember { mutableStateOf(false) }
             val context = LocalContext.current
             var micGranted by remember { mutableStateOf(hasMic()) }
@@ -96,15 +97,20 @@ class MainActivity : ComponentActivity() {
                 if (need.isNotEmpty()) permLauncher.launch(need.toTypedArray())
             }
             LaunchedEffect(settings.language) { lang = settings.language }
-            BackHandler(enabled = showSettings || settings.hud) {
-                if (settings.hud) { showSettings = false; scope.launch { store.update { it.copy(hud = false) } } } else showSettings = false
+            BackHandler(enabled = showSettings || settings.hud || showDashboard) {
+                when {
+                    settings.hud -> { showSettings = false; scope.launch { store.update { it.copy(hud = false) } } }
+                    showDashboard -> showDashboard = false
+                    else -> showSettings = false
+                }
             }
             VoiceNavTheme(settings.theme) {
                 Box(Modifier.fillMaxSize()) {
                     when {
                         settings.hud -> HudScreen(settings, onExit = { showSettings = false; scope.launch { store.update { it.copy(hud = false) } } }, onToggleMirror = { scope.launch { store.update { it.copy(hudMirror = !it.hudMirror) } } })
+                        showDashboard -> DashboardScreen(settings, onBack = { showDashboard = false })
                         showSettings -> SettingsScreen(store, onBack = { showSettings = false })
-                        else -> MapScreen(settings, micState.value, onOpenSettings = { showSettings = true }, onOpenHud = { showSettings = false; scope.launch { store.update { it.copy(hud = true) } } }, onMic = {
+                        else -> MapScreen(settings, micState.value, onOpenSettings = { showSettings = true }, onOpenHud = { showSettings = false; scope.launch { store.update { it.copy(hud = true) } } }, onOpenDashboard = { showDashboard = true }, onMic = {
                             when {
                                 micState.value -> { micWanted = false; stopVoice() }
                                 micGranted -> { micWanted = true; startVoice() }

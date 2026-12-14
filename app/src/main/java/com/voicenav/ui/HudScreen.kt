@@ -38,6 +38,7 @@ fun HudScreen(settings: Settings, onExit: () -> Unit, onToggleMirror: () -> Unit
     val speedText = speed?.let { "${it.roundToInt()} ${settings.units.label}" } ?: "-- ${settings.units.label}"
     val distText = guidance?.takeIf { !it.arrived && it.distanceMeters > 0f }?.let { hudDistance(it.distanceMeters, en) }.orEmpty()
     val instruction = guidance?.instruction ?: if (en) "Waiting for telemetry…" else "Ожидание телеметрии…"
+    val laneHint = guidance?.laneHint?.takeIf { it.isNotBlank() }
     val angle = if (guidance?.arrived == true) 0f else guidance?.relativeAngle ?: 0f
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         Column(Modifier.fillMaxSize().graphicsLayer { scaleX = if (settings.hudMirror) -1f else 1f }.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 64.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
@@ -63,6 +64,7 @@ fun HudScreen(settings: Settings, onExit: () -> Unit, onToggleMirror: () -> Unit
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (distText.isNotEmpty()) Text(distText, color = HudCyan, fontSize = 64.sp, fontWeight = FontWeight.Bold)
                 Text(instruction, color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                laneHint?.let { Text(it, color = HudAmber, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
             }
             Text(speedText, color = HudCyan, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
