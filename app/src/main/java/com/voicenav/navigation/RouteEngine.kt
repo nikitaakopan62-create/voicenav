@@ -10,7 +10,6 @@ import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
-import kotlin.math.toDegrees
 enum class TurnDirection { STRAIGHT, SLIGHT_LEFT, LEFT, SHARP_LEFT, UTURN, SHARP_RIGHT, RIGHT, SLIGHT_RIGHT, ARRIVAL }
 data class Guidance(
     val instruction: String,
@@ -118,7 +117,6 @@ class RouteEngine {
         val isClose = dt <= close
         val distText = formatDistance(dt, en)
         val maneuver = next?.direction ?: TurnDirection.ARRIVAL
-        // В JSON карты нет per-lane данных, поэтому полоса выбирается по стороне манёвра.
         val laneHint = if (next != null && dt <= warn) lanePhrase(maneuver, en) else null
         val closeText: String
         val farText: String
@@ -248,7 +246,7 @@ private fun formatDistance(m: Float, en: Boolean): String {
     return "${((m / step).roundToInt() * step).coerceAtLeast(step)} ${if (en) "m" else "м"}"
 }
 private fun bearing(a: GamePoint, b: GamePoint): Double {
-    val deg = toDegrees(atan2(b.x - a.x, -(b.z - a.z)))
+    val deg = Math.toDegrees(atan2(b.x - a.x, -(b.z - a.z)))
     return (deg % 360.0 + 360.0) % 360.0
 }
 private fun normAngle(deg: Double): Double {
